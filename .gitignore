@@ -224,4 +224,3 @@ data/raw/*.tsv
 data/raw/emotions.txt
 data/raw/huggingface/
 data/processed/
-features/*.npy
