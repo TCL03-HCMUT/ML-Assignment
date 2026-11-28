@@ -1,26 +1,166 @@
-# Machine Learning Course Assignment - GoEmotions
+# GoEmotions Multi-Label Emotion Classification
 
-**Course:** Machine Learning
-**Semester:** Semester I - Academic Year 2026-2027
-**Instructor:** [Instructor Name]
+**University:** Ho Chi Minh City University of Technology (HCMUT) — VNU-HCM  
+**Faculty:** Computer Science and Engineering  
+**Course:** Machine Learning (`CO3117`) — Class `CC02` (Group `12`)  
+**Semester:** Semester I — Academic Year 2026–2027  
+**Instructor:** Trương Vĩnh Lân  
 
-## Group Members
-1. [Name 1] - [ID 1] - [Email 1]
-2. [Name 2] - [ID 2] - [Email 2]
-3. [Name 3] - [ID 3] - [Email 3]
-4. [Name 4] - [ID 4] - [Email 4]
+---
+
+## Group Members & Contributions
+
+| No. | Student ID | Full Name | Role in the Assignment | Contribution |
+| :---: | :---: | :--- | :--- | :---: |
+| 1 | `2453194` | Nguyễn Hạo Thiên | Traditional sparse feature extraction (BoW, TF–IDF) | 100% |
+| 2 | `2452539` | Nguyễn Anh Khoa | End-to-end Deep Learning pipeline, classification and evaluation | 100% |
+| 3 | `2453246` | Phạm Minh Tiến | EDA and preprocessing | 100% |
+| 4 | `2452241` | Hoàng Tiến Đạt | Modern dense embeddings feature extraction | 100% |
+
+---
+
+## Project Overview
+
+This project builds, evaluates, and compares three modular multi-label text classification pipelines on the **`google-research-datasets/go_emotions`** (`simplified`) dataset (54,263 English Reddit comments annotated across 28 labels: 27 emotions + `neutral`, split into `43,410` train / `5,426` validation / `5,427` test).
+
+### Pipeline Tracks
+1. **Configurable Preprocessing (`modules/preprocessing.py`, `modules/data_preparation.py`):**  
+   Default `emotion_preserving` pipeline applies Unicode NFC normalization, HTML unescaping, `URLTOKEN` / `USERTOKEN` masking, and lowercasing while preserving punctuation, emojis, and negations (`no`, `not`, `never`, etc.). Supports ablation toggles for stopword removal, punctuation removal, stemming, and WordNet lemmatization.
+2. **Track A — Traditional Sparse Features (`modules/traditional_pipeline.py`):**  
+   Bag-of-Words (`(1, 1)`, max `8,000`), TF–IDF (`(1, 1)` and `(1, 2)`, max `10,000`), and word-boundary character n-grams (`char_wb` `(3, 5)`, max `10,000`), fitted strictly on the training split to prevent data leakage.
+3. **Track B — Modern Dense Embeddings (`modules/modern_features.py`):**  
+   In-domain Word2Vec, pretrained `glove-wiki-gigaword-100` (100-d), and frozen `distilbert-base-uncased` / `bert-base-uncased` (`[CLS]` and attention-masked mean pooling, 768-d), standardized and saved in `.npy` / `.h5` formats via `modules/feature_io.py`.
+4. **Shared Multi-Label Classifiers (`modules/classifier.py`):**  
+   Unified benchmark over 7 estimators (Logistic Regression, Linear SVM, Multinomial Naive Bayes, Decision Tree, Random Forest, KNN, MLP) comparing native multi-output, One-vs-Rest (`ovr`), and Classifier Chains (`chain`), plus 3-fold `GridSearchCV` hyperparameter tuning.
+5. **Track C — End-to-End Deep Learning (`modules/dl_pipeline.py`):**  
+   Fine-tuning pretrained Transformers (`distilbert-base-uncased` for 10 epochs, `max_length=128`, `batch_size=16`, `AdamW` with `lr=3e-5`) comparing standard `BCEWithLogitsLoss` against class-weighted BCE (`bce_weighted`).
+6. **Validation-Only Threshold Calibration (`modules/evaluation.py`):**  
+   Per-class threshold optimization over 17 candidate values $\tau_c \in [0.10, 0.90]$ on the validation split to counter severe class imbalance (`neutral`: 14,219 vs. `grief`: 77 in train) without leaking held-out test data.
+
+---
+
+## Key Results Summary
+
+All models were selected and threshold-calibrated on the validation split (`5,426` comments) and evaluated once on the official held-out test split (`5,427` comments) on Google Colab (NVIDIA T4 16 GB GPU).
+
+### Validation & Held-Out Test Comparison
+
+| Pipeline | Split | Micro-F1 | Macro-F1 | Weighted-F1 | Subset Acc. | Hamming Loss |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| Best Modern Feature (`bert_cls` + Logistic Regression) | Validation | 0.4512 | 0.2612 | — | — | — |
+| Champion Traditional (`char_wb_35` + Logistic Regression) | Validation | 0.5501 | 0.4553 | 0.5513 | 0.3397 | 0.0432 |
+| **Champion Traditional (`char_wb_35` + Logistic Regression)** | **Test** | **0.5329** | **0.4221** | **0.5350** | **0.3221** | **0.0449** |
+| Champion End-to-End DL (`distilbert-base-uncased`, Standard BCE) | Validation | 0.5735 | 0.5051 | 0.5709 | 0.4062 | 0.0382 |
+| **Champion End-to-End DL (`distilbert-base-uncased`, Standard BCE)** | **Test** | **0.5646** | **0.4815** | **0.5644** | **0.3997** | **0.0390** |
+
+### Main Takeaways
+- **Preprocessing:** Preserving punctuation and negation (`emotion_preserving`) outperformed aggressive cleaning (`cleaned_lemmatized`) across Logistic Regression, Linear SVM, and Multinomial Naive Bayes.
+- **Sparse vs. Dense Features:** Character n-grams (`char_wb_35` + Logistic Regression) beat static Word2Vec (`0.3577`), GloVe-100d (`0.3980`), and frozen DistilBERT `[CLS]` (`0.4512`) on validation Micro-F1 while fitting in ~10.5s.
+- **Multi-Label Strategies:** Before threshold tuning, Classifier Chains outperformed One-vs-Rest on `tfidf_word_12` + Logistic Regression (`0.4660` vs. `0.4114` Micro-F1; `0.4309` vs. `0.2831` Subset Accuracy) by leveraging emotion co-occurrence.
+- **Threshold Calibration:** Per-class threshold tuning substantially boosted Macro-F1 across all families (e.g., `+0.1686` on `char_wb_35` + Logistic Regression, up to `+0.3270` on `bow_unigram` + Random Forest, and `+0.0260` / `+0.0547` on DistilBERT).
+- **Loss Functions (Track C):** Standard BCE outperformed class-weighted BCE on calibrated validation scores (`0.5735` vs. `0.5563` Micro-F1; `0.5051` vs. `0.4965` Macro-F1).
+
+---
 
 ## Project Structure
-- `notebooks/`: Contains the main Google Colab notebook to run the pipelines.
-- `modules/`: Python package containing the core logic for data loading, preprocessing, traditional ML, modern feature extraction, and the E2E DL pipeline.
-- `features/`: Directory where extracted embeddings (`.npy`/`.h5`) are saved.
-- `reports/`: Contains the PDF report and team collaboration evidence.
 
-## Execution Guide
-1. Open `notebooks/main_pipeline.ipynb` in Google Colab.
-2. Ensure you have selected a runtime with a GPU (Runtime -> Change runtime type -> GPU).
-3. Select `Runtime -> Run all` to execute the entire pipeline from data loading to final evaluation.
+```text
+goemotions-ml-assignment/
+├── data/
+│   ├── raw/                        # Hugging Face dataset cache & manifest.json
+│   └── processed/                  # Row-aligned train/validation/test .jsonl splits
+├── features/                       # Extracted .npy feature matrices, label arrays & metadata
+├── modules/                        # Installable Python package
+│   ├── config.py                   # Label constants & dataclass configs
+│   ├── data_loader.py              # Pinned GoEmotions download & schema validation
+│   ├── eda.py                      # Split audits, length/imbalance/lexical analysis
+│   ├── preprocessing.py            # Configurable text cleaning pipeline
+│   ├── data_preparation.py         # Split export & preprocessing profile comparison
+│   ├── feature_io.py               # Shared .npy / .h5 / .npz save & load utilities
+│   ├── traditional_pipeline.py     # BoW, TF-IDF, and char_wb n-gram extractors
+│   ├── modern_features.py          # Word2Vec, GloVe, and frozen BERT/DistilBERT extractors
+│   ├── classifier.py               # 7 estimators, OvR/Chain/Native, GridSearchCV, calibration
+│   ├── dl_pipeline.py              # End-to-end Transformer fine-tuning (BCE / weighted BCE)
+│   └── evaluation.py               # Multi-label metrics, threshold search & plotting
+├── notebooks/
+│   ├── eda_preprocessing.ipynb             # Standalone EDA & preprocessing comparison
+│   ├── traditional_modern_pipeline.ipynb   # Tracks A & B benchmark notebook
+│   ├── transformer_pipeline.ipynb          # Track C end-to-end Transformer notebook
+│   └── main_pipeline.ipynb                 # Unified end-to-end demo notebook
+├── scripts/
+│   └── generate_features.py        # CLI to generate .npy feature & label matrices
+├── examples/
+│   └── demo_level1_extraction.py   # Minimal extraction & serialization demo
+├── tests/                          # Unit tests (classifier, evaluation, modern features)
+├── reports/
+│   ├── Group_12_Report.pdf         # Final assignment report
+│   ├── figures/ & tables/          # Generated EDA figures & CSV tables
+│   ├── eda_statistics.json         # Summary EDA metrics
+│   └── content_summary.json        # Vocabulary & drift summary
+└── report_images/                  # Benchmark plots included in the final report
+```
+
+---
+
+## How to Run
+
+### Option 1: Google Colab (Recommended)
+
+The benchmark notebooks are self-contained: when executed in Google Colab, they automatically clone this repository, install it with `pip install -e .`, and download the GoEmotions dataset directly from Hugging Face (no Google Drive mounting required).
+
+1. Open either Colab notebook link from the [Links](#links) section below (or upload the desired notebook from `notebooks/`).
+2. Select a GPU runtime: **`Runtime -> Change runtime type -> T4 GPU`** (required for frozen DistilBERT extraction and Track C fine-tuning).
+3. Run **`Runtime -> Run all`** (or run cells sequentially):
+   - **`notebooks/traditional_modern_pipeline.ipynb`**: Runs EDA, preprocessing comparison, Tracks A & B feature extraction, the multi-model benchmark, multi-label strategy & `GridSearchCV` comparison, threshold calibration, and held-out test evaluation.
+   - **`notebooks/transformer_pipeline.ipynb`**: Runs EDA with subword token-length analysis, end-to-end Transformer fine-tuning (Standard BCE vs. Class-Weighted BCE), threshold calibration, and held-out test evaluation.
+   - **`notebooks/eda_preprocessing.ipynb`**: Runs only the EDA and preprocessing audits/exports.
+
+> **Runtime Note:** On an NVIDIA T4 GPU, the full Track A & B benchmark takes ~35 minutes (dominated by dense tree ensembles), while a 10-epoch DistilBERT fine-tuning run takes ~85 minutes (~5,090s).
+
+### Option 2: Local Execution
+
+#### 1. Setup Environment
+Requires **Python >= 3.8**.
+
+```bash
+git clone https://github.com/TCL03-HCMUT/ML-Assignment.git
+cd ML-Assignment
+
+python -m venv venv
+# Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# Linux / macOS:
+# source venv/bin/activate
+
+pip install -e .
+```
+
+#### 2. Generate Preprocessed Splits & Feature Matrices (`.npy`)
+```bash
+# Full dataset extraction (traditional + Word2Vec + GloVe + frozen DistilBERT [CLS])
+python scripts/generate_features.py
+
+# Quick smoke run on a smaller subset (e.g. 2,000 training rows, skipping heavy models)
+python scripts/generate_features.py --subset 2000 --skip-bert
+```
+Available flags: `--subset`, `--data-dir`, `--features-dir`, `--skip-traditional`, `--skip-word2vec`, `--skip-glove`, `--skip-bert`.
+
+#### 3. Run Unit Tests
+```bash
+pytest tests/
+```
+
+#### 4. Run Notebooks Locally
+Launch Jupyter Lab / Notebook from the repository root and execute any notebook in `notebooks/`:
+```bash
+jupyter notebook notebooks/
+```
+
+---
 
 ## Links
-- [PDF Report Link]
-- [Colab Notebook Link]
+
+- **Final PDF Report:** [`reports/Group_12_Report.pdf`](reports/Group_12_Report.pdf)
+- **GitHub Repository:** [https://github.com/TCL03-HCMUT/ML-Assignment](https://github.com/TCL03-HCMUT/ML-Assignment)
+- **Colab Notebook — Traditional & Modern Feature Pipelines (Tracks A & B):** [Open in Google Colab](https://colab.research.google.com/drive/1UIuPIfJq2q2F6gfrCZIn853xQUgyKZ1p?usp=sharing)
+- **Colab Notebook — Transformer Pipeline (Track C):** [Open in Google Colab](https://colab.research.google.com/drive/1dus3XY5DFnLgC4omqsFs6AK2ilVUBPPZ?hl=vi)
