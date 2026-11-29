@@ -10,18 +10,22 @@
 
 ## Group Members & Contributions
 
-| No. | Student ID | Full Name | Role in the Assignment | Contribution |
-| :---: | :---: | :--- | :--- | :---: |
-| 1 | `2453194` | Nguyễn Hạo Thiên | Traditional sparse feature extraction (BoW, TF–IDF) | 100% |
-| 2 | `2452539` | Nguyễn Anh Khoa | End-to-end Deep Learning pipeline, classification and evaluation | 100% |
-| 3 | `2453246` | Phạm Minh Tiến | EDA and preprocessing | 100% |
-| 4 | `2452241` | Hoàng Tiến Đạt | Modern dense embeddings feature extraction | 100% |
+| No. | Student ID | Full Name | Email | Role in the Assignment | Contribution |
+| :---: | :---: | :--- | :--- | :--- | :---: |
+| 1 | `2453194` | Nguyễn Hạo Thiên | `thien.nguyen1105@hcmut.edu.vn` | Traditional sparse feature extraction (BoW, TF–IDF) | 100% |
+| 2 | `2452539` | Nguyễn Anh Khoa | `khoa.nguyentcl03@hcmut.edu.vn` | End-to-end Deep Learning pipeline, classification and evaluation | 100% |
+| 3 | `2453246` | Phạm Minh Tiến | `tien.phampmt826@hcmut.edu.vn` | EDA and preprocessing | 100% |
+| 4 | `2452241` | Hoàng Tiến Đạt | `dat.hoangtechnova@hcmut.edu.vn` | Modern dense embeddings feature extraction | 100% |
 
 ---
 
-## Project Overview
+## Assignment Objectives & Project Overview
 
-This project builds, evaluates, and compares three modular multi-label text classification pipelines on the **`google-research-datasets/go_emotions`** (`simplified`) dataset (54,263 English Reddit comments annotated across 28 labels: 27 emotions + `neutral`, split into `43,410` train / `5,426` validation / `5,427` test).
+The objective of this assignment is to design, implement, evaluate, and compare complete, reproducible machine learning pipelines for **fine-grained multi-label emotion classification** on the **`google-research-datasets/go_emotions`** (`simplified`) dataset (54,263 English Reddit comments annotated across 28 labels: 27 emotions + `neutral`, split into `43,410` train / `5,426` validation / `5,427` test). Specifically, the project aims to:
+- Audit split integrity and perform thorough Exploratory Data Analysis (EDA) on length distributions, severe class imbalance, label co-occurrence, and lexical cues.
+- Build a configurable, leakage-free text preprocessing and dual-paradigm feature extraction framework comparing **traditional sparse features** (BoW, TF–IDF, character n-grams) with **modern dense embeddings** (Word2Vec, GloVe, frozen BERT/DistilBERT) serialized in `.npy`/`.h5` formats.
+- Benchmark multi-label classifiers (Logistic Regression, Linear SVM, Multinomial Naive Bayes, Decision Tree, Random Forest, KNN, MLP) across native multi-output, One-vs-Rest (`ovr`), and Classifier Chain (`chain`) strategies with hyperparameter tuning.
+- Implement and compare an **end-to-end Transformer fine-tuning pipeline** (`distilbert-base-uncased` under standard and class-weighted `BCEWithLogitsLoss`) alongside validation-only per-class threshold calibration to handle imbalanced multi-label predictions.
 
 ### Pipeline Tracks
 1. **Configurable Preprocessing (`modules/preprocessing.py`, `modules/data_preparation.py`):**  
@@ -102,7 +106,16 @@ goemotions-ml-assignment/
 
 ---
 
-## How to Run
+## Notebook Execution Guidelines (How to Run)
+
+### Library Requirements
+Requires **Python >= 3.8**. All core dependencies are declared in [`pyproject.toml`](pyproject.toml) and installed automatically via `pip install -e .`:
+- **Data & NLP:** `datasets`, `transformers`, `torch`, `gensim`, `nltk`
+- **Classical ML & Numerics:** `scikit-learn`, `numpy`, `pandas`, `scipy`, `h5py`
+- **Visualization & Utilities:** `matplotlib`, `seaborn`, `tqdm`
+
+### Data Downloading Instructions
+No manual download or Google Drive mount is required. Executing `load_goemotions_data()` (called automatically inside every notebook and in `scripts/generate_features.py`) downloads the public **`google-research-datasets/go_emotions`** (`simplified` config) directly from Hugging Face at pinned revision `add492243ff905527e67aeb8b80c082af02207c3`, verifies split sizes (`43,410` / `5,426` / `5,427`) and label ordering, caches the files under `data/raw/`, and exports row-aligned preprocessed `.jsonl` splits to `data/processed/`.
 
 ### Option 1: Google Colab (Recommended)
 
@@ -156,7 +169,7 @@ jupyter notebook notebooks/
 
 ## Generating `.npy` Feature Matrices
 
-Use [`scripts/generate_features.py`](scripts/generate_features.py) to generate all preprocessed splits, multi-hot label arrays, and `.npy` feature matrices in `features/` identically to the benchmark notebooks.
+Use [`scripts/generate_features.py`](scripts/generate_features.py) to generate all preprocessed splits, multi-hot label arrays, and `.npy` feature matrices in `features/` identically to the benchmark notebooks—or download the precomputed `.npy` feature files directly from [Google Drive](https://drive.google.com/drive/folders/1oZmDBfF-ZpY43qYepMf5uDE9pwRSK5L2) and place them in `features/`.
 
 ### 1. Run Full Extraction
 From the repository root (with your virtual environment activated):
@@ -235,5 +248,6 @@ y_train = np.load("features/train_labels.npy", allow_pickle=False)
 
 - **Final PDF Report:** [`reports/Group_12_Report.pdf`](reports/Group_12_Report.pdf)
 - **GitHub Repository:** [https://github.com/TCL03-HCMUT/ML-Assignment](https://github.com/TCL03-HCMUT/ML-Assignment)
+- **Precomputed `.npy` Features (Google Drive):** [Download Precomputed Features](https://drive.google.com/drive/folders/1oZmDBfF-ZpY43qYepMf5uDE9pwRSK5L2)
 - **Colab Notebook — Traditional & Modern Feature Pipelines (Tracks A & B):** [Open in Google Colab](https://colab.research.google.com/drive/1UIuPIfJq2q2F6gfrCZIn853xQUgyKZ1p?usp=sharing)
 - **Colab Notebook — Transformer Pipeline (Track C):** [Open in Google Colab](https://colab.research.google.com/drive/1dus3XY5DFnLgC4omqsFs6AK2ilVUBPPZ?hl=vi)
