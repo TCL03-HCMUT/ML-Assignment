@@ -136,14 +136,10 @@ pip install -e .
 ```
 
 #### 2. Generate Preprocessed Splits & Feature Matrices (`.npy`)
+Run the feature generation script (see [Generating `.npy` Feature Matrices](#generating-npy-feature-matrices) below for full options, outputs, and disk requirements):
 ```bash
-# Full dataset extraction (traditional + Word2Vec + GloVe + frozen DistilBERT [CLS])
 python scripts/generate_features.py
-
-# Quick smoke run on a smaller subset (e.g. 2,000 training rows, skipping heavy models)
-python scripts/generate_features.py --subset 2000 --skip-bert
 ```
-Available flags: `--subset`, `--data-dir`, `--features-dir`, `--skip-traditional`, `--skip-word2vec`, `--skip-glove`, `--skip-bert`.
 
 #### 3. Run Unit Tests
 ```bash
@@ -155,6 +151,83 @@ Launch Jupyter Lab / Notebook from the repository root and execute any notebook 
 ```bash
 jupyter notebook notebooks/
 ```
+
+---
+
+## Generating `.npy` Feature Matrices
+
+Use [`scripts/generate_features.py`](scripts/generate_features.py) to generate all preprocessed splits, multi-hot label arrays, and `.npy` feature matrices in `features/` identically to the benchmark notebooks.
+
+### 1. Run Full Extraction
+From the repository root (with your virtual environment activated):
+```bash
+python scripts/generate_features.py
+```
+The script automatically:
+1. Downloads `google-research-datasets/go_emotions` (`simplified` config) from Hugging Face and caches it under `data/raw/`.
+2. Runs the default `emotion_preserving` preprocessing pipeline, saving `data/processed/{train,validation,test}.jsonl`, `features/{train,validation,test}_labels.npy`, and `features/preprocessing_metadata.json`.
+3. Fits traditional vectorizers on the **training split only** (`is_train=True`) and transforms validation/test (`is_train=False`), saving dense `.npy` matrices.
+4. Extracts $L_2$-normalized modern dense embeddings (Word2Vec, `glove-wiki-gigaword-100`, and frozen `distilbert-base-uncased` `[CLS]`, using CUDA automatically if a GPU is available) and saves them as `.npy` files.
+5. Prints a summary inventory of all generated `.npy` files (shape, dtype, and size in MB).
+
+> **Disk Space & Hardware Notes:**
+> - Traditional feature matrices are saved as **dense** `.npy` arrays for uniform downstream loading. On the full dataset (`43,410` train / `5,426` val / `5,427` test), the traditional `.npy` files require **~15.5 GB** of free disk space (`~3.3 GB` per `10,000`-dim training matrix).
+> - GloVe (`glove-wiki-gigaword-100`, ~128 MB) and `distilbert-base-uncased` (~268 MB) are downloaded on first run.
+> - Extracting `bert_cls` on CPU is slow; run on a GPU or pass `--skip-bert` on CPU-only machines.
+
+### 2. Selective & Fast Subset Runs
+Use CLI flags to generate only specific feature groups or test on a smaller subset:
+
+```bash
+# Quick smoke test on 2,000 training rows (500 val / 500 test), skipping DistilBERT
+python scripts/generate_features.py --subset 2000 --skip-bert
+
+# Generate ONLY traditional sparse-turned-dense .npy features
+python scripts/generate_features.py --skip-word2vec --skip-glove --skip-bert
+
+# Generate ONLY modern embeddings (Word2Vec + GloVe + DistilBERT [CLS])
+python scripts/generate_features.py --skip-traditional
+
+# Generate ONLY frozen DistilBERT [CLS] embeddings (e.g., on a GPU machine)
+python scripts/generate_features.py --skip-traditional --skip-word2vec --skip-glove
+
+# Save into custom output directories
+python scripts/generate_features.py --data-dir data/custom --features-dir features_custom
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--subset N` | Sample `N` training rows and `N // 4` validation/test rows (`random_state=42`). |
+| `--data-dir PATH` | Output directory for processed `.jsonl` splits (default: `data/processed`). |
+| `--features-dir PATH` | Output directory for `.npy` files and metadata (default: `features`). |
+| `--skip-traditional` | Skip BoW, TF–IDF `(1,1)`, TF–IDF `(1,2)`, and `char_wb` `(3,5)` extraction. |
+| `--skip-word2vec` | Skip corpus-trained Word2Vec extraction. |
+| `--skip-glove` | Skip pretrained `glove-wiki-gigaword-100` extraction. |
+| `--skip-bert` | Skip frozen `distilbert-base-uncased` `[CLS]` extraction. |
+
+### 3. Generated `.npy` Files & Shapes
+
+| File Pattern (`features/`) | Representation | Train Shape | Val / Test Shape |
+| :--- | :--- | :---: | :---: |
+| `{train,validation,test}_labels.npy` | Multi-hot labels (`uint8`) | `(43410, 28)` | `(5426, 28)` / `(5427, 28)` |
+| `bow_unigram_{train,val,test}.npy` | Bag-of-Words `(1, 1)` | `(43410, 8000)` | `(5426, 8000)` / `(5427, 8000)` |
+| `tfidf_word_11_{train,val,test}.npy` | Word TF–IDF `(1, 1)` | `(43410, 10000)` | `(5426, 10000)` / `(5427, 10000)` |
+| `tfidf_word_12_{train,val,test}.npy` | Word TF–IDF `(1, 2)` | `(43410, 10000)` | `(5426, 10000)` / `(5427, 10000)` |
+| `char_wb_35_{train,val,test}.npy` | Character n-grams `(3, 5)` | `(43410, 10000)` | `(5426, 10000)` / `(5427, 10000)` |
+| `word2vec_{train,val,test}.npy` | Corpus Word2Vec (mean pool, $L_2$-norm) | `(43410, 100)` | `(5426, 100)` / `(5427, 100)` |
+| `glove_{train,val,test}.npy` | GloVe-100d (mean pool, $L_2$-norm) | `(43410, 100)` | `(5426, 100)` / `(5427, 100)` |
+| `bert_cls_{train,val,test}.npy` | Frozen DistilBERT `[CLS]` ($L_2$-norm) | `(43410, 768)` | `(5426, 768)` / `(5427, 768)` |
+
+### 4. Loading Generated Features in Python
+You can load any saved `.npy` array directly with `numpy` or via `modules.feature_io.load_features`:
+```python
+import numpy as np
+from modules.feature_io import load_features
+
+X_train = load_features("tfidf_word_12_train", features_dir="features", save_format="npy")
+y_train = np.load("features/train_labels.npy", allow_pickle=False)
+```
+*(If you prefer smaller disk footprints in custom scripts, `TraditionalFeatureConfig` supports `save_format="npz"` for sparse CSR matrices, and both extractors support `save_format="h5"` for HDF5.)*
 
 ---
 
